@@ -25,32 +25,67 @@ chrome.runtime.onInstalled.addListener(async () => {
 // variants mark a page with registered WebMCP tools.
 const DEFAULT_ICON = { 16: 'icons/icon16.png', 32: 'icons/icon32.png', 48: 'icons/icon48.png', 128: 'icons/icon128.png' };
 const ACTIVE_ICON = { 16: 'icons/icon16-active.png', 32: 'icons/icon32-active.png', 48: 'icons/icon48-active.png', 128: 'icons/icon128-active.png' };
+const CONTENT_SCRIPT_PROTOCOLS = new Set(['http:', 'https:', 'file:']);
 
 chrome.tabs.onActivated.addListener(({ tabId }) => updateBadge(tabId));
 chrome.tabs.onUpdated.addListener((tabId) => updateBadge(tabId));
 chrome.webNavigation.onCompleted.addListener(({ tabId }) => updateBadge(tabId));
 
 async function updateBadge(tabId) {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (tab?.id !== tabId) return;
-  chrome.action.setBadgeText({ text: '', tabId });
-  chrome.action.setIcon({ tabId, path: DEFAULT_ICON });
-  chrome.action.setBadgeBackgroundColor({ color: '#2563eb' });
-  const fromOrigins = await getAllFrameOrigins(tab.id);
-  const message = { action: 'LIST_TOOLS', fromOrigins };
-  chrome.tabs.sendMessage(tabId, message, { frameId: 0 }).catch(({ message }) => {
-    chrome.runtime.sendMessage({ message });
-  });
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (tab?.id !== tabId) return;
+
+    await Promise.all([
+      chrome.action.setBadgeText({ text: '', tabId }),
+      chrome.action.setIcon({ tabId, path: DEFAULT_ICON }),
+      chrome.action.setBadgeBackgroundColor({ color: '#2563eb' }),
+    ]);
+
+    // Content scripts cannot run on browser UI pages such as
+    // chrome://extensions, so there is no receiver to query there.
+    if (!canHostContentScript(tab.url)) return;
+
+    const fromOrigins = await getAllFrameOrigins(tab.id);
+    const message = { action: 'LIST_TOOLS', fromOrigins };
+    await chrome.tabs.sendMessage(tabId, message, { frameId: 0 });
+  } catch (error) {
+    await reportError(error);
+  }
+}
+
+function canHostContentScript(url) {
+  try {
+    return CONTENT_SCRIPT_PROTOCOLS.has(new URL(url).protocol);
+  } catch {
+    return false;
+  }
+}
+
+async function reportError(error) {
+  const message = error?.message || String(error);
+  // Tabs can disappear between an event firing and the asynchronous badge
+  // refresh. That is expected lifecycle churn, not an actionable error.
+  if (/No tab with id|The tab was closed|Invalid tab ID/.test(message)) return;
+  await chrome.runtime.sendMessage({ message }).catch(() => {});
 }
 
 chrome.runtime.onMessage.addListener(({ action, tools }, { tab, frameId }, sendResponse) => {
   // Fresh frame origins for a toolchange-driven refresh (the message carries
   // type: 'internal' so the sidebar's listener ignores it).
   if (action == 'GET_FRAME_ORIGINS') {
-    getAllFrameOrigins(tab.id).then(sendResponse);
+    if (!tab?.id) {
+      sendResponse([]);
+      return;
+    }
+    getAllFrameOrigins(tab.id).then(sendResponse, () => sendResponse([]));
     return true;
   }
   if (action == 'INJECT_GET_FRAME_ID') {
+    if (!tab?.id) {
+      sendResponse();
+      return;
+    }
     chrome.scripting.executeScript({
       target: { tabId: tab.id, allFrames: true },
       func: getFrameId,
@@ -61,10 +96,12 @@ chrome.runtime.onMessage.addListener(({ action, tools }, { tab, frameId }, sendR
     sendResponse(frameId);
     return;
   }
-  if (tools !== undefined) {
+  if (tools !== undefined && tab?.id) {
     const text = tools.length ? `${tools.length}` : '';
-    chrome.action.setBadgeText({ text, tabId: tab.id });
-    chrome.action.setIcon({ tabId: tab.id, path: tools.length ? ACTIVE_ICON : DEFAULT_ICON });
+    Promise.all([
+      chrome.action.setBadgeText({ text, tabId: tab.id }),
+      chrome.action.setIcon({ tabId: tab.id, path: tools.length ? ACTIVE_ICON : DEFAULT_ICON }),
+    ]).catch(reportError);
   }
 });
 

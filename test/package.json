@@ -2,7 +2,8 @@
   "name": "model-context-tool-inspector-test",
   "private": true,
   "scripts": {
-    "test": "node e2e.mjs"
+    "test": "node e2e.mjs",
+    "test:background": "node --test background.test.mjs"
   },
   "devDependencies": {
     "@puppeteer/browsers": "^2.10.0",
