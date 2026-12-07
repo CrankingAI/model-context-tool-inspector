@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { getAllFrameOrigins } from './utils.js';
+import { getAllFrameOrigins, explainTabError, describeMissingAccess } from './utils.js';
 
 // Allows users to open the side panel by clicking the action icon.
 chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
@@ -32,8 +32,9 @@ chrome.tabs.onUpdated.addListener((tabId) => updateBadge(tabId));
 chrome.webNavigation.onCompleted.addListener(({ tabId }) => updateBadge(tabId));
 
 async function updateBadge(tabId) {
+  let tab;
   try {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (tab?.id !== tabId) return;
 
     await Promise.all([
@@ -41,6 +42,14 @@ async function updateBadge(tabId) {
       chrome.action.setIcon({ tabId, path: DEFAULT_ICON }),
       chrome.action.setBadgeBackgroundColor({ color: '#2563eb' }),
     ]);
+
+    // Chrome hides the URL of a tab the extension has no access to (Site
+    // access "On click" or not listing this site). Say so, rather than leave
+    // the side panel showing the previous page's tools.
+    if (tab.url === undefined) {
+      await reportMessage(await describeMissingAccess(tab));
+      return;
+    }
 
     // Content scripts cannot run on browser UI pages such as
     // chrome://extensions, so there is no receiver to query there.
@@ -50,7 +59,7 @@ async function updateBadge(tabId) {
     const message = { action: 'LIST_TOOLS', fromOrigins };
     await chrome.tabs.sendMessage(tabId, message, { frameId: 0 });
   } catch (error) {
-    await reportError(error);
+    await reportError(error, tab);
   }
 }
 
@@ -62,11 +71,16 @@ function canHostContentScript(url) {
   }
 }
 
-async function reportError(error) {
+async function reportError(error, tab) {
   const message = error?.message || String(error);
   // Tabs can disappear between an event firing and the asynchronous badge
   // refresh. That is expected lifecycle churn, not an actionable error.
   if (/No tab with id|The tab was closed|Invalid tab ID/.test(message)) return;
+  await reportMessage(await explainTabError(error, tab));
+}
+
+async function reportMessage(message) {
+  // No side panel open means no receiver; that is fine.
   await chrome.runtime.sendMessage({ message }).catch(() => {});
 }
 

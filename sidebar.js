@@ -4,7 +4,7 @@
  */
 
 import { createProvider } from './providers.js';
-import { getAllFrameOrigins } from './utils.js';
+import { getAllFrameOrigins, explainTabError } from './utils.js';
 
 const statusDiv = document.getElementById('status');
 const tbody = document.getElementById('tableBody');
@@ -36,13 +36,13 @@ const azureApiKeyInput = document.getElementById('azureApiKeyInput');
 
 // First, request list of tools from content script living in top-level frame.
 (async () => {
+  let tab;
   try {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     const fromOrigins = await getAllFrameOrigins(tab.id);
     await chrome.tabs.sendMessage(tab.id, { action: 'LIST_TOOLS', fromOrigins }, { frameId: 0 });
   } catch (error) {
-    const statusDiv = document.getElementById('status');
-    statusDiv.textContent = error;
+    statusDiv.textContent = await explainTabError(error, tab);
     statusDiv.hidden = false;
     copyToClipboard.hidden = true;
   }
@@ -80,9 +80,18 @@ chrome.runtime.onMessage.addListener(async ({ message, tools, url, type }, sende
   currentTools = tools;
 
   if (!tools || tools.length === 0) {
-    const row = document.createElement('tr');
-    row.innerHTML = `<td colspan="100%"><i>No tools registered yet in ${url || tab.url}</i></td>`;
-    tbody.appendChild(row);
+    // A message without a tool list is an error report: the status line above
+    // says what went wrong, and "no tools registered" would be a wrong guess.
+    if (tools || !message) {
+      const row = document.createElement('tr');
+      const cell = document.createElement('td');
+      cell.colSpan = 100;
+      const text = document.createElement('i');
+      text.textContent = `No tools registered yet in ${url || tab.url || 'this page'}`;
+      cell.appendChild(text);
+      row.appendChild(cell);
+      tbody.appendChild(row);
+    }
     inputArgsText.value = '';
     inputArgsText.disabled = true;
     toolNames.disabled = true;

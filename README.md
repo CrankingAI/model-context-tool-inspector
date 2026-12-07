@@ -35,6 +35,9 @@ This fork is installed from source. (The [Chrome Web Store listing](https://chro
 5.  **Load Unpacked:**
     Click the **Load unpacked** button that appears in the top left. Select the directory containing `manifest.json` (the folder where you saved the files).
 
+6.  **Check Site access:**
+    Under the extension's **Details**, set **Site access** to **On all sites**, or list the sites you inspect under **On specific sites**. With **On click**, the inspector reaches a page only after you click its icon, and loses it at the next navigation; the side panel then says the extension has no access to the site.
+
 ## Usage
 
 1.  **Navigate to a Page:**
