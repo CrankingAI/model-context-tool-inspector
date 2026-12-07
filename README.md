@@ -77,13 +77,29 @@ Before 1.10.5, the side panel showed Chrome's raw error when it couldn't reach t
 
 From 1.10.5 it says "This extension has no access to this site" instead. Either way, the usual cause is **Site access**. With **On click**, Chrome injects the inspector's content script only after you click its icon, and withdraws access at the next navigation. So a tool call can work on one page and the panel can find nothing on the next. Chrome also hides the tab's URL from the extension, which is why the old message ended in "undefined". The page's own tools are not at fault.
 
-To fix it, open `chrome://extensions` and click **Details** on the inspector's card:
+To fix it:
 
-![The inspector's card in chrome://extensions, with Details, Remove and Errors buttons](docs/images/extension-card-details.png)
+1.  Open `chrome://extensions` and click **Details** on the inspector's card:
 
-Under **Site access**, choose **On all sites**, or **On specific sites** and add the sites you inspect. Then reload the page.
+    ![The inspector's card in chrome://extensions, with Details, Remove and Errors buttons](docs/images/extension-card-details.png)
 
-![The Site access menu, set to "On click", with "On specific sites" and "On all sites" as the other choices](docs/images/site-access-setting.png)
+    The Details page opens:
+
+    ![The top of the Details page: "WebMCP - Model Context Tool Inspector (DevPartners)", switched on, with its description](docs/images/details-page.png)
+
+2.  Under **Site access**, open the menu and choose **On all sites**. To limit the inspector to the sites you test, choose **On specific sites** and add them instead.
+
+    ![The Site access menu open, "On click" checked and "On all sites" highlighted](docs/images/site-access-choose-all-sites.png)
+
+    It should now read:
+
+    ![Site access set to "On all sites"](docs/images/site-access-all-sites.png)
+
+3.  Optional: to inspect pages in Incognito windows, also turn on **Allow in Incognito**. Extensions don't run there by default.
+
+    ![The "Allow in Incognito" switch, turned on](docs/images/allow-in-incognito.png)
+
+4.  Reload the page you're inspecting. The toolbar icon turns red with the tool count, and the side panel lists the tools.
 
 If the menu won't keep your choice, a managed Chrome profile may be setting extension policy; check `chrome://policy` for `ExtensionSettings`.
 
