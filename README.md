@@ -67,6 +67,26 @@ This fork is installed from source. (The [Chrome Web Store listing](https://chro
             * Endpoints already ending in a `/v1` route or in `/chat/completions` are used as-is, so any OpenAI-compatible endpoint works. Claude on Foundry is *not* supported (it uses the Anthropic-native API).
     * Type a prompt (or accept a suggested one) and click **Send**. The model can then call the page's WebMCP tools to answer.
 
+## Troubleshooting
+
+### The side panel lists no tools on a page that has them
+
+Before 1.10.5, the side panel showed Chrome's raw error when it couldn't reach the page:
+
+![Side panel showing "Could not establish connection. Receiving end does not exist." above "No tools registered yet in undefined"](docs/images/no-site-access-panel.png)
+
+From 1.10.5 it says "This extension has no access to this site" instead. Either way, the usual cause is **Site access**. With **On click**, Chrome injects the inspector's content script only after you click its icon, and withdraws access at the next navigation. So a tool call can work on one page and the panel can find nothing on the next. Chrome also hides the tab's URL from the extension, which is why the old message ended in "undefined". The page's own tools are not at fault.
+
+To fix it, open `chrome://extensions` and click **Details** on the inspector's card:
+
+![The inspector's card in chrome://extensions, with Details, Remove and Errors buttons](docs/images/extension-card-details.png)
+
+Under **Site access**, choose **On all sites**, or **On specific sites** and add the sites you inspect. Then reload the page.
+
+![The Site access menu, set to "On click", with "On specific sites" and "On all sites" as the other choices](docs/images/site-access-setting.png)
+
+If the menu won't keep your choice, a managed Chrome profile may be setting extension policy; check `chrome://policy` for `ExtensionSettings`.
+
 ## Disclaimer
 
 This is not an officially supported Google product. This project is not
